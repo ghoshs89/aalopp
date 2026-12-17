@@ -16,6 +16,11 @@ Attribution convention used below: "Parent decision" means the parent chose it; 
 
 ---
 
+## 2026-12-17  Decision  Real KeepAlive row read/write and 6-hour GitHub Actions keep-alive
+What: Added a non-sensitive single-row `KeepAlive` table (`prisma/migrations/20261217120000_keep_alive/migration.sql`) with RLS enabled and `SELECT` limited to `id = 1`, updated `/api/health` (`src/app/api/health/route.ts`) to upsert row `1`, count `Student`, verify the Data API actually returns that row (instead of an RLS-blocked empty `[]`), and touch `/auth/v1/health`, and added `.github/workflows/keep-supabase-alive.yml` to run every 6 hours alongside Vercel's daily cron (`vercel.json`).
+Reason: Supabase emailed another 7-day inactivity pause warning on 2026-12-17 while `/api/health` returned `200`, confirming the earlier 2026-10-28 Data API query against RLS-locked `Student` (`[]`) once per day did not count as sufficient user database activity during periods with no web sessions.
+Alternatives rejected: Opening RLS on learner tables (`Student` stays private); relying only on Vercel Hobby's 1/day cron; upgrading Supabase to Pro ($25/mo) before trying real multi-ping table activity.
+
 ## 2026-11-24  Milestone  Phase 11 data-integrity fixes, IXL-aligned skills, and cognitive puzzles built and verified
 What: Completed all three steps of the Phase 11 plan: (1) resolved every data-integrity, selector, privacy, factual, listening-fallback, and backup-script issue surfaced by the post-Phase-10 peer review; (2) added 6 new skills (66 total) and 56 IXL-aligned visual math and ELA questions (`generated-ixl-targeted.json`) plus 26 cognitive-reasoning puzzles (`generated-cognitive.json`: 2x2/3x3 SVG matrices, balance scales, number analogies, and solver-verified interactive `order` puzzles) with a 1-tap `hint` scaffold and a new "Brain Gym: Logic and matrices" theme; (3) passed an independent blind solve on 82/82 new questions (logged in `content/REVIEW.md`).
 Verified by: `npm test` (22 files, 141 tests passed), `npm run content:check` (66 skills, 874 reviewed questions), `npm run typecheck`, `npm run lint` (0 errors, 0 warnings), and clean `npm run build`.

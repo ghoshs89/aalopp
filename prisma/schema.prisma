@@ -81,3 +81,9 @@ model Attempt {
   @@index([studentId, answeredAt])
   @@index([sessionId])
 }
+
+/// Single-row heartbeat table (zero learner data) so keep-alive checks read and write real table rows.
+model KeepAlive {
+  id       Int      @id @default(1)
+  pingedAt DateTime @default(now())
+}
