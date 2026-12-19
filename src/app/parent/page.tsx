@@ -1,20 +1,29 @@
 import Link from "next/link";
 import { questionsById, skills } from "@/content/bank";
+import { CategoryProgressChart } from "@/components/parent/CategoryProgressChart";
 import { ChartCard, DailyColumns, PercentBars, StatTile, TableView, WeeklyLine } from "@/components/parent/Charts";
 import { SkillMap } from "@/components/parent/SkillMap";
 import { SkillProgress } from "@/components/parent/SkillProgress";
 import { requireFamilyUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { accuracyByStrand, confidenceCalibration, dailyActivity, everydayVsReasoning, percent, summarize, weeklyAccuracy } from "@/lib/engine/insights";
+import {
+  accuracyByStrand,
+  categoryProgressOverTime,
+  confidenceCalibration,
+  dailyActivity,
+  everydayVsReasoning,
+  percent,
+  summarize,
+  weeklyAccuracy,
+} from "@/lib/engine/insights";
 import { STRAND_LABEL } from "@/lib/labels";
 import { PRACTICE_HISTORY_PATH } from "@/lib/parent-lock";
 import { isParentUnlocked, loadLearnerData } from "@/lib/parent-session";
 import { lock, signOut, unlock } from "./actions";
-import { addNote, deleteNote } from "./notes-actions";
+import { addNote, addStudent, deleteNote } from "./notes-actions";
 
 const CONFIDENCE_FACE = { LOW: "😟", MEDIUM: "🙂", HIGH: "😄" } as const;
 const CONFIDENCE_LABEL = { LOW: "😟 Not sure", MEDIUM: "🙂 Kind of sure", HIGH: "😄 Very sure" } as const;
-
 
 const TABS = [
   ["overview", "Overview"],
@@ -27,7 +36,7 @@ type Tab = (typeof TABS)[number][0];
 
 export default async function ParentPage({ searchParams }: PageProps<"/parent">) {
   const user = await requireFamilyUser();
-  const { wrong, locked, view, export: exportStatus } = await searchParams;
+  const { wrong, locked, view, export: exportStatus, studentId: requestedStudentId, addPlayer } = await searchParams;
   const pin = process.env.PARENT_PIN;
 
   if (!(await isParentUnlocked())) {
@@ -67,41 +76,108 @@ export default async function ParentPage({ searchParams }: PageProps<"/parent">)
   }
 
   const tab: Tab = TABS.some(([key]) => key === view) ? (view as Tab) : "overview";
-  const student = await db.student.findFirst({ orderBy: { createdAt: "asc" } });
+  const students = await db.student.findMany({ orderBy: { createdAt: "asc" } });
+  const student = (typeof requestedStudentId === "string" ? students.find((s) => s.id === requestedStudentId) : undefined) ?? students[0];
+  const showAddPlayer = addPlayer === "1";
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-extrabold">{student ? `${student.avatar} ${student.name}` : "Grown-ups"}</h1>
-        <div className="flex flex-wrap items-center gap-3 text-sm text-cream-dim">
-          <span className="hidden sm:inline">{user.email}</span>
-          <Link href="/parent/report" className="rounded-lg bg-gold px-3 py-2 font-bold text-ink">
-            Printable report
-          </Link>
-          {student && (
-            <a href={PRACTICE_HISTORY_PATH} className="rounded-lg bg-bg-mid px-3 py-2">
+        <Link href={student ? `/?studentId=${student.id}` : "/"} className="rounded-xl bg-bg-mid px-3.5 py-2 text-sm font-bold text-cream-dim hover:text-cream">
+          🏠 Puzzles
+        </Link>
+      </div>
+
+      {/* Action chips matching Android Grown-ups toolbar */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        {student && (
+          <>
+            <Link href="/parent/report" className="rounded-xl bg-gold px-3.5 py-2 font-bold text-ink">
+              Printable report
+            </Link>
+            <a href={PRACTICE_HISTORY_PATH} className="rounded-xl bg-bg-mid px-3.5 py-2 font-bold text-cream">
               Export practice history
             </a>
-          )}
-          <form action={lock}>
-            <button className="rounded-lg bg-bg-mid px-3 py-2">Lock</button>
-          </form>
-          <form action={signOut}>
-            <button className="rounded-lg bg-bg-mid px-3 py-2">Sign out</button>
-          </form>
-        </div>
+          </>
+        )}
+        <Link href={showAddPlayer ? `/parent?studentId=${student?.id ?? ""}` : `/parent?studentId=${student?.id ?? ""}&addPlayer=1`} className="rounded-xl bg-bg-mid px-3.5 py-2 font-bold text-cream">
+          + Player
+        </Link>
+        <form action={lock}>
+          <button className="rounded-xl bg-bg-mid px-3.5 py-2 font-bold text-cream">Lock</button>
+        </form>
+        <form action={signOut}>
+          <button className="rounded-xl bg-bg-mid px-3.5 py-2 font-bold text-cream-dim hover:text-cream">Sign out</button>
+        </form>
+        <span className="ml-auto hidden text-xs text-cream-dim sm:inline">{user.email}</span>
       </div>
-      <nav className="mb-5 flex flex-wrap gap-2" aria-label="Grown-ups sections">
-        {TABS.map(([key, label]) => (
-          <Link
-            key={key}
-            href={key === "overview" ? "/parent" : `/parent?view=${key}`}
-            aria-current={tab === key ? "page" : undefined}
-            className={`rounded-full px-4 py-2 font-bold ${tab === key ? "bg-gold text-ink" : "bg-bg-mid text-cream-dim"}`}
-          >
-            {label}
+
+      {students.length > 1 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {students.map((st) => (
+            <Link
+              key={st.id}
+              href={`/parent?studentId=${st.id}${tab === "overview" ? "" : `&view=${tab}`}`}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-bold ${st.id === student?.id ? "bg-gold text-ink" : "bg-bg-mid text-cream-dim"}`}
+            >
+              {st.avatar} {st.name}
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {showAddPlayer && (
+        <form action={addStudent} className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-white/10 bg-bg-mid p-4">
+          <div className="flex-1 min-w-44">
+            <label htmlFor="player-name" className="mb-1 block text-xs font-bold text-cream-dim uppercase">
+              Player name
+            </label>
+            <input
+              id="player-name"
+              name="name"
+              required
+              maxLength={80}
+              placeholder="Name"
+              className="w-full rounded-xl bg-cream px-3 py-2 text-ink font-semibold"
+            />
+          </div>
+          <div>
+            <label htmlFor="player-avatar" className="mb-1 block text-xs font-bold text-cream-dim uppercase">
+              Avatar
+            </label>
+            <select id="player-avatar" name="avatar" defaultValue="🏎️" className="rounded-xl bg-cream px-3 py-2 text-xl text-ink">
+              {["🏎️", "🚀", "🦖", "🦊", "🐼", "🦄", "⚽", "🧩"].map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="rounded-xl bg-gold px-4 py-2 font-bold text-ink">Add</button>
+          <Link href={`/parent?studentId=${student?.id ?? ""}`} className="rounded-xl bg-bg-hill px-3 py-2 text-sm font-bold text-cream-dim">
+            Cancel
           </Link>
-        ))}
+        </form>
+      )}
+
+      <nav className="mb-5 flex flex-wrap gap-2" aria-label="Grown-ups sections">
+        {TABS.map(([key, label]) => {
+          const params = new URLSearchParams();
+          if (student) params.set("studentId", student.id);
+          if (key !== "overview") params.set("view", key);
+          const qs = params.toString();
+          return (
+            <Link
+              key={key}
+              href={qs ? `/parent?${qs}` : "/parent"}
+              aria-current={tab === key ? "page" : undefined}
+              className={`rounded-full px-4 py-2 font-bold ${tab === key ? "bg-gold text-ink" : "bg-bg-mid text-cream-dim"}`}
+            >
+              {label}
+            </Link>
+          );
+        })}
       </nav>
       {!student ? (
         <p className="text-cream-dim">No players yet.</p>
@@ -126,6 +202,8 @@ async function OverviewTab({ studentId }: { studentId: string }) {
   const summary = summarize(attempts, today);
   const days = dailyActivity(attempts, today, 14);
   const weeks = weeklyAccuracy(attempts, today, 8);
+  const dailySeries = categoryProgressOverTime(attempts, questionsById, skills, today, false, 14);
+  const weeklySeries = categoryProgressOverTime(attempts, questionsById, skills, today, true, 8);
   const strands = accuracyByStrand(attempts, questionsById, skills).map((s) => ({ ...s, label: STRAND_LABEL[s.strand] }));
   const split = everydayVsReasoning(attempts, questionsById, skills);
   const calibration = confidenceCalibration(attempts).map((c) => ({ ...c, label: CONFIDENCE_LABEL[c.level] }));
@@ -145,6 +223,8 @@ async function OverviewTab({ studentId }: { studentId: string }) {
           detail="Answers using the scratchpad or paper"
         />
       </div>
+
+      <CategoryProgressChart dailySeries={dailySeries} weeklySeries={weeklySeries} />
 
       <div className={`grid gap-4 ${hasConfidence ? "lg:grid-cols-2" : ""}`}>
         <ChartCard title="Everyday skills and reasoning" subtitle="Percent right. Everyday skills are time, money, measuring, graphs and calendars.">
@@ -205,7 +285,7 @@ async function MapTab({ studentId }: { studentId: string }) {
 }
 
 async function NotesTab({ studentId }: { studentId: string }) {
-  const notes = await db.parentNote.findMany({ where: { studentId }, orderBy: { createdAt: "desc" } });
+  const notes = await db.parentNote.findMany({ where: { studentId, deletedAt: null }, orderBy: { createdAt: "desc" } });
   return (
     <div className="space-y-4">
       <form action={addNote} className="rounded-2xl bg-bg-mid p-4">
@@ -234,6 +314,7 @@ async function NotesTab({ studentId }: { studentId: string }) {
               </span>
               <form action={deleteNote}>
                 <input type="hidden" name="id" value={n.id} />
+                <input type="hidden" name="studentId" value={studentId} />
                 <button className="rounded-lg bg-bg-hill px-2 py-1">Delete</button>
               </form>
             </div>

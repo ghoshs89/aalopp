@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Question } from "@/content/schema";
+import { DAILY_EFFORT_BONUS_POINTS, REGULAR_CORRECT_POINTS } from "@/lib/engine/daily-challenge";
 import { shouldSuggestBreak } from "@/lib/engine/breaks";
 import { localDateOf } from "@/lib/engine/dates";
 import { isCorrect, type Response } from "@/lib/engine/grade";
@@ -12,6 +13,7 @@ import { useSpeech } from "@/lib/use-speech";
 import { useSpeechInput } from "@/lib/use-speech-input";
 import { useVoicePreference } from "@/lib/voice-preference";
 import { matchSpokenChoice } from "@/lib/voices";
+import { ConfettiOverlay, type ConfettiIntensity } from "./ConfettiOverlay";
 import { Scratchpad } from "./Scratchpad";
 import { Visual } from "./visuals/Visual";
 
@@ -28,6 +30,18 @@ const FOUND_WITH_NUDGE = "You found it! Next time, start checking from the top."
 // Timing is only read inside tap handlers, never while rendering.
 const clock = () => performance.now();
 
+export type PlayerDailyChallengeInfo = {
+  localDate: string;
+  dateLabel: string;
+  strand: string;
+  strandLabel: string;
+  strandEmoji: string;
+  targetBand: number;
+  adjustmentSummary: string;
+  bonusPoints: number;
+  isCompletedToday: boolean;
+};
+
 type Props = {
   student: { id: string; name: string; avatar: string };
   questions: Question[];
@@ -37,9 +51,21 @@ type Props = {
   seen?: string[];
   /** When false (dev preview) nothing is saved. */
   save?: boolean;
+  dailyChallenge?: PlayerDailyChallengeInfo;
+  initialPoints?: number;
+  initialStreak?: number;
 };
 
-export function Player({ student, questions, reasons = {}, seen = [], save = true }: Props) {
+export function Player({
+  student,
+  questions,
+  reasons = {},
+  seen = [],
+  save = true,
+  dailyChallenge,
+  initialPoints = 0,
+  initialStreak = 0,
+}: Props) {
   const seenIds = useMemo(() => new Set(seen), [seen]);
   const { speak, stop, supported: canSpeak } = useSpeech();
   const [voiceOn, setVoiceOn] = useVoicePreference();
@@ -72,6 +98,11 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
   const [result, setResult] = useState<{ correct: boolean; foundWithNudge: boolean } | null>(null);
   const [showExplanation, setShowExplanation] = useState(false);
   const [pending, setPending] = useState(0);
+  const [confetti, setConfetti] = useState<{ burstId: number; intensity: ConfettiIntensity }>({ burstId: 0, intensity: "puzzle" });
+  const [dailyDoneToday, setDailyDoneToday] = useState(dailyChallenge?.isCompletedToday ?? false);
+  const [dailyBonusAwarded, setDailyBonusAwarded] = useState<number | null>(null);
+  const [totalPoints, setTotalPoints] = useState(initialPoints);
+  const [dailyStreak, setDailyStreak] = useState(initialStreak);
   // How the child is working this question out. Reset for every question.
   const [scratch, setScratch] = useState({ open: false, strokes: 0, paper: false });
 
@@ -195,18 +226,38 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
     }
     const correct = isCorrect(question, response);
     const foundWithNudge = answer.type === "findTheBug" && response.type === "step" && response.secondIndex === answer.bugIndex;
+    const celebrate = correct || foundWithNudge;
     setResult({ correct, foundWithNudge });
     setPhase("feedback");
+    if (celebrate) {
+      setConfetti((c) => ({ burstId: c.burstId + 1, intensity: dailyChallenge ? "sessionDone" : "puzzle" }));
+    }
     speechInput.cancel();
     // Finding it after a nudge is not the kind of run a break is for.
-    results.current.push(correct || foundWithNudge);
+    results.current.push(celebrate);
     if (index + 1 < questions.length && shouldSuggestBreak(results.current, breakSuggested.current)) {
       breakSuggested.current = true;
       setOfferBreak(true);
     }
 
+    const nowIso = new Date().toISOString();
+    let awarded: number | null = null;
+    if (dailyChallenge) {
+      awarded = dailyDoneToday ? 0 : celebrate ? dailyChallenge.bonusPoints : DAILY_EFFORT_BONUS_POINTS;
+      setDailyBonusAwarded(awarded);
+      if (!dailyDoneToday) {
+        setDailyDoneToday(true);
+        setDailyStreak((s) => s + 1);
+        setTotalPoints((p) => p + awarded! + (correct ? REGULAR_CORRECT_POINTS : 0));
+      } else if (correct) {
+        setTotalPoints((p) => p + REGULAR_CORRECT_POINTS);
+      }
+    } else if (correct) {
+      setTotalPoints((p) => p + REGULAR_CORRECT_POINTS);
+    }
+
     if (save) {
-      lastSave.current = enqueue({
+      const saveAttempt = enqueue({
         kind: "attempt",
         id: crypto.randomUUID(),
         studentId: student.id,
@@ -218,12 +269,30 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
         firstActionMs: timing.current.firstActionMs,
         totalMs: Math.round(clock() - timing.current.shownAt),
         listenCount: timing.current.listens,
-        answeredAt: new Date().toISOString(),
+        answeredAt: nowIso,
         localDate: localDateOf(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
         selectionReason: reasons[question.id]?.slice(0, 200),
         scratchpad: scratch.strokes > 0 ? "DIGITAL" : scratch.paper ? "PAPER" : "NONE",
         scratchpadStrokes: scratch.strokes,
-      }).catch(() => {
+      });
+      const saveAll = dailyChallenge && awarded !== null && awarded > 0
+        ? saveAttempt.then(() =>
+            enqueue({
+              kind: "dailyChallenge",
+              id: `${student.id}_${dailyChallenge.localDate}`,
+              studentId: student.id,
+              localDate: dailyChallenge.localDate,
+              questionId: question.id,
+              strand: dailyChallenge.strand,
+              difficultyBand: dailyChallenge.targetBand,
+              completed: true,
+              isCorrect: celebrate,
+              bonusPoints: awarded,
+              completedAt: nowIso,
+            }),
+          )
+        : saveAttempt;
+      lastSave.current = saveAll.catch(() => {
         setSaveWarning(true);
       });
     }
@@ -253,27 +322,61 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
     stop();
     await lastSave.current;
     setPhase("done");
+    setConfetti((c) => ({ burstId: c.burstId + 1, intensity: "sessionDone" }));
     autoSpeak(`Great work, ${student.name}! You tried ${index + 1} puzzles. Time for a break.`);
     markSessionEnd();
     await lastSave.current;
     session.current.active = false;
   };
 
+  const confettiVisible =
+    confetti.burstId > 0 &&
+    ((phase === "feedback" && Boolean(result?.correct || result?.foundWithNudge)) || phase === "done");
+  const homeHref = `/?studentId=${student.id}`;
+
   if (questions.length === 0) {
-    return <Shell onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending}><p className="text-center text-2xl">No puzzles available yet.</p></Shell>;
+    return (
+      <>
+        <Shell homeHref={homeHref} onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending}>
+          <p className="text-center text-2xl">No puzzles available yet.</p>
+        </Shell>
+        <ConfettiOverlay burstId={confetti.burstId} intensity={confetti.intensity} visible={confettiVisible} />
+      </>
+    );
   }
 
   if (phase === "ready") {
     return (
-      <Shell onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending}>
-        <div className="flex flex-col items-center gap-6 py-10 text-center">
-          <div className="text-8xl">{student.avatar}</div>
-          <h1 className="font-display text-4xl font-extrabold">Ready, {student.name}?</h1>
-          <p className="text-xl text-cream-dim">{questions.length} puzzles are waiting for you.</p>
-          <button onClick={start} className="big-button bg-gold text-ink">
-            Let&apos;s go! 🚀
-          </button>
-        </div>
+      <Shell homeHref={homeHref} onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending}>
+        {dailyChallenge ? (
+          <div className="flex flex-col items-center gap-4 py-8 text-center">
+            <p className="text-xs font-extrabold tracking-widest text-gold uppercase">
+              🏆 Daily Challenge · {dailyChallenge.dateLabel.toUpperCase()}
+            </p>
+            <div className="text-7xl">{dailyChallenge.strandEmoji}</div>
+            <h1 className="font-display text-4xl font-extrabold">{dailyChallenge.strandLabel}</h1>
+            <span className="rounded-full border border-moss/50 bg-bg-mid px-4 py-1.5 text-base font-bold text-moss-light">
+              {dailyChallenge.adjustmentSummary}
+            </span>
+            <p className="max-w-md text-lg text-cream-dim">
+              {dailyChallenge.isCompletedToday
+                ? "You already earned today's bonus. Play again for practice!"
+                : `Complete today's hand-picked puzzle to earn +${dailyChallenge.bonusPoints} bonus progress points.`}
+            </p>
+            <button onClick={start} className="big-button mt-2 bg-gold text-ink">
+              Start Challenge 🚀
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-6 py-10 text-center">
+            <div className="text-8xl">{student.avatar}</div>
+            <h1 className="font-display text-4xl font-extrabold">Ready, {student.name}?</h1>
+            <p className="text-xl text-cream-dim">{questions.length} puzzles are waiting for you.</p>
+            <button onClick={start} className="big-button bg-gold text-ink">
+              Let&apos;s go! 🚀
+            </button>
+          </div>
+        )}
       </Shell>
     );
   }
@@ -284,6 +387,7 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
     const teach = questions[index].teach;
     return (
       <Shell
+        homeHref={homeHref}
         onLeave={markSessionEnd}
         voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined}
         pending={pending}
@@ -317,18 +421,43 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
 
   if (phase === "done") {
     const tried = index + 1;
+    const bonusEarned = dailyBonusAwarded ?? 0;
     return (
-      <Shell onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending}>
-        <div className="flex flex-col items-center gap-6 py-10 text-center">
-          <div className="text-6xl leading-tight">{"⭐".repeat(Math.min(tried, 10))}</div>
-          <h1 className="font-display text-4xl font-extrabold">Great work, {student.name}!</h1>
-          <p className="text-xl text-cream-dim">You tried {tried} puzzles. Every try makes your brain stronger.</p>
-          <p className="text-xl">Time for a break. Go stretch like a kangaroo! 🦘</p>
-          <Link href="/" className="big-button bg-cream text-ink">
-            All done
-          </Link>
-        </div>
-      </Shell>
+      <>
+        <Shell homeHref={homeHref} onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending}>
+          <div className="flex flex-col items-center gap-5 py-10 text-center">
+            <div className="text-5xl leading-tight">
+              {dailyChallenge ? "🏆✨⭐" : "⭐".repeat(Math.min(tried, 10))}
+            </div>
+            <h1 className="font-display text-4xl font-extrabold">
+              {dailyChallenge ? `Daily Challenge complete, ${student.name}!` : `Great work, ${student.name}!`}
+            </h1>
+            {dailyChallenge ? (
+              <>
+                {bonusEarned > 0 && (
+                  <span className="rounded-full bg-gold px-5 py-2 text-lg font-extrabold text-ink">
+                    +{bonusEarned} bonus points!
+                  </span>
+                )}
+                <p className="text-xl font-bold text-moss-light">
+                  Total progress: {totalPoints} pts
+                  {dailyStreak > 0 ? ` · 🔥 ${dailyStreak}-day streak` : ""}
+                </p>
+                <p className="text-lg text-cream-dim">Come back tomorrow for a brand-new hand-picked puzzle!</p>
+              </>
+            ) : (
+              <>
+                <p className="text-xl text-cream-dim">You tried {tried} puzzles. Every try makes your brain stronger.</p>
+                <p className="text-xl">Time for a break. Go stretch like a kangaroo! 🦘</p>
+              </>
+            )}
+            <Link href={homeHref} className="big-button mt-1 bg-cream text-ink">
+              All done
+            </Link>
+          </div>
+        </Shell>
+        <ConfettiOverlay burstId={confetti.burstId} intensity={confetti.intensity} visible={confettiVisible} />
+      </>
     );
   }
 
@@ -346,10 +475,21 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
           : `${answer.value}${answer.unit ? ` ${answer.unit}` : ""}`;
 
   return (
-    <Shell onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending} progress={{ current: index + 1, total: questions.length }}>
+    <>
+    <Shell homeHref={homeHref} onLeave={markSessionEnd} voice={canSpeak ? { on: voiceOn, toggle: toggleVoice } : undefined} pending={pending} progress={{ current: index + 1, total: questions.length }}>
+      {dailyChallenge && (
+        <div className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-gold/65 bg-bg-mid px-3.5 py-2">
+          <span className="text-sm font-extrabold text-cream">
+            🏆 {dailyChallenge.strandEmoji} {dailyChallenge.strandLabel} · Level {dailyChallenge.targetBand}
+          </span>
+          <span className="rounded-full bg-gold px-2.5 py-0.5 text-xs font-extrabold text-ink">
+            +{dailyChallenge.bonusPoints} pts
+          </span>
+        </div>
+      )}
       <article className="rounded-3xl bg-cream p-4 text-ink shadow-xl sm:p-6">
         {question.passage && (
-          <div className="mb-4 rounded-2xl border-2 border-ink/10 bg-white p-4">
+          <div className="mb-4 rounded-2xl border-2 border-ink/10 bg-paper-soft p-4">
             <p className="mb-1 text-sm font-extrabold tracking-wide text-ink/60 uppercase">Read this</p>
             <p className="text-xl leading-relaxed font-semibold sm:text-2xl">{question.passage}</p>
           </div>
@@ -582,6 +722,16 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
               </p>
             </>
           )}
+          {dailyChallenge && (dailyBonusAwarded ?? 0) > 0 && (
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-gold bg-gold/15 px-3.5 py-2.5">
+              <span className="text-sm font-extrabold text-gold">
+                {result.correct || result.foundWithNudge ? "🏆 Daily Challenge Bonus!" : "🌟 Daily Challenge Effort Bonus!"}
+              </span>
+              <span className="rounded-full bg-gold px-2.5 py-0.5 text-xs font-extrabold text-ink">
+                +{dailyBonusAwarded} pts
+              </span>
+            </div>
+          )}
           {showExplanation ? (
             <p className="mt-3 text-xl leading-relaxed">{question.explanation}</p>
           ) : (
@@ -621,17 +771,21 @@ export function Player({ student, questions, reasons = {}, seen = [], save = tru
         </section>
       )}
     </Shell>
+    <ConfettiOverlay burstId={confetti.burstId} intensity={confetti.intensity} visible={confettiVisible} />
+    </>
   );
 }
 
 function Shell({
   children,
+  homeHref,
   pending,
   progress,
   onLeave,
   voice,
 }: {
   children: React.ReactNode;
+  homeHref: string;
   onLeave: () => void;
   voice?: { on: boolean; toggle: () => void };
   pending: number;
@@ -640,7 +794,7 @@ function Shell({
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-4 pb-10">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <Link href="/" onClick={onLeave} className="rounded-xl bg-bg-mid px-3 py-2 text-lg font-bold" aria-label="Back to players">
+        <Link href={homeHref} onClick={onLeave} className="rounded-xl bg-bg-mid px-3 py-2 text-lg font-bold" aria-label="Back to puzzles">
           🏠
         </Link>
         {progress && (

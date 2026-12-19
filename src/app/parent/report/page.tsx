@@ -20,7 +20,7 @@ export default async function ReportPage() {
   if (!student) redirect("/parent");
 
   const { attempts, states, workingBands, today } = await loadLearnerData(student.id);
-  const notes = await db.parentNote.findMany({ where: { studentId: student.id }, orderBy: { createdAt: "desc" }, take: 20 });
+  const notes = await db.parentNote.findMany({ where: { studentId: student.id, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 20 });
   const summary = summarize(attempts, today);
   const split = everydayVsReasoning(attempts, questionsById, skills);
   const strands = accuracyByStrand(attempts, questionsById, skills);
@@ -30,10 +30,10 @@ export default async function ReportPage() {
   const practiceDays = new Set(attempts.map((a) => a.localDate)).size;
 
   return (
-    <div className="min-h-dvh bg-white text-[#0b0b0b] print:bg-white" style={{ fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}>
+    <div className="min-h-dvh bg-[#f3efe6] text-[#28302e] print:bg-white" style={{ fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}>
       <main className="mx-auto max-w-3xl px-6 py-8 print:max-w-none print:px-0 print:py-0">
         <div className="mb-6 flex items-center justify-between gap-3 print:hidden">
-          <Link href="/parent" className="text-[#2a78d6] underline">
+          <Link href="/parent" className="text-[#4c7aa8] underline">
             Back to grown-ups page
           </Link>
           <PrintButton />

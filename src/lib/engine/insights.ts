@@ -127,3 +127,54 @@ export function skillMapLayout(skills: Skill[]): { nodes: MapNode[]; edges: { fr
   const edges = skills.flatMap((s) => s.prerequisites.filter((p) => byCode.has(p)).map((p) => ({ from: p, to: s.code })));
   return { nodes, edges, layers: layers.size, rows: Math.max(...[...layers.values()].map((l) => l.length)) };
 }
+
+export type CategorySeriesPoint = {
+  label: string;
+  start: LocalDate;
+  end: LocalDate;
+  tallies: Record<Skill["strand"], Tally>;
+};
+
+const ALL_STRANDS: Skill["strand"][] = [
+  "MEASUREMENT_DATA",
+  "OPERATIONS_ALGEBRA",
+  "NUMBER_BASE_TEN",
+  "GEOMETRY_SPATIAL",
+  "LOGIC_CS",
+  "LANGUAGE",
+  "HUMANITIES",
+];
+
+/** Bucketed activity and accuracy broken down by primary strand for the interactive Grown-ups category chart. */
+export function categoryProgressOverTime(
+  attempts: InsightAttempt[],
+  questionsById: Map<string, Question>,
+  skills: Skill[],
+  today: LocalDate,
+  weekly: boolean,
+  bucketCount: number,
+): CategorySeriesPoint[] {
+  const strandOf = new Map(skills.map((s) => [s.code, s.strand]));
+  const points: CategorySeriesPoint[] = [];
+
+  for (let i = bucketCount - 1; i >= 0; i--) {
+    const end = weekly ? addDays(today, -7 * i) : addDays(today, -i);
+    const start = weekly ? addDays(end, -6) : end;
+    const tallies = Object.fromEntries(ALL_STRANDS.map((s) => [s, { answered: 0, correct: 0 }])) as Record<Skill["strand"], Tally>;
+
+    for (const a of attempts) {
+      if (a.localDate < start || a.localDate > end) continue;
+      const q = questionsById.get(a.questionId);
+      const strand = q ? strandOf.get(q.skills[0]) : undefined;
+      if (!strand || !(strand in tallies)) continue;
+      tallies[strand].answered += 1;
+      if (a.isCorrect) tallies[strand].correct += 1;
+    }
+
+    const d = new Date(`${end}T12:00:00Z`);
+    const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    points.push({ label, start, end, tallies });
+  }
+
+  return points;
+}

@@ -56,10 +56,12 @@ export type SessionOptions = {
   /** Every skill that belongs to some theme. One slot per session is kept for one of them. */
   themeSkills?: Set<string>;
   /**
-   * Set when the child picked a theme: the session is drawn from these skills, apart from THEMED_CORE_ITEMS slots
-   * that come from questions outside every theme.
+   * Set when the child picked a theme or category: the session is drawn from these skills, apart from
+   * THEMED_CORE_ITEMS slots unless pureCategory is true.
    */
   onlySkills?: Set<string>;
+  /** When true (category/strand/skill practice packs), fill strictly from onlySkills with no off-topic core mix. */
+  pureCategory?: boolean;
 };
 
 /** How many slots a fill reserves for everyday skills, a skill he has not met, and a themed question. */
@@ -95,7 +97,7 @@ export function selectSession(
   size = SESSION_SIZE,
   options: SessionOptions = {},
 ): SessionPlan {
-  const { themeSkills, onlySkills } = options;
+  const { themeSkills, onlySkills, pureCategory = false } = options;
   const skillByCode = new Map(skills.map((s) => [s.code, s]));
   const questionsById = new Map(questions.map((q) => [q.id, q]));
   const states = computeSkillStates(skills, questionsById, attempts, today);
@@ -277,11 +279,14 @@ export function selectSession(
 
   const newSkill = introducing ? MIN_NEW_ITEMS : 0;
   if (onlySkills) {
-    // A picked theme: a few questions from his ordinary plan first, with one everyday skill among them and no new
-    // skill (the theme brings its own), then the theme fills the rest. The everyday-skills mix does not apply to it.
+    // A picked theme adds THEMED_CORE_ITEMS from the ordinary plan unless pureCategory restricts to onlySkills.
     const inTheme = (c: Candidate) => c.question.skills.some((code) => onlySkills.has(code));
-    fill(byScore.filter((c) => !inTheme(c) && !isThemed(c)), Math.min(THEMED_CORE_ITEMS, size), { convention: 1, newSkill: 0, theme: 0 });
-    fill(byScore.filter(inTheme), size, { convention: 0, newSkill, theme: 0 });
+    if (pureCategory) {
+      fill(byScore.filter(inTheme), size, { convention: 0, newSkill, theme: 0 });
+    } else {
+      fill(byScore.filter((c) => !inTheme(c) && !isThemed(c)), Math.min(THEMED_CORE_ITEMS, size), { convention: 1, newSkill: 0, theme: 0 });
+      fill(byScore.filter(inTheme), size, { convention: 0, newSkill, theme: 0 });
+    }
   } else {
     fill(byScore, size, { convention: MIN_CONVENTION_ITEMS, newSkill, theme: themeSkills ? MIN_THEME_ITEMS : 0 });
   }

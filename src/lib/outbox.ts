@@ -68,6 +68,9 @@ export function flush(): Promise<void> {
         const { saved, rejected } = (await res.json()) as { saved: string[]; rejected: { id: string }[] };
         // Rejected items (unknown student or question) will never succeed, so drop them in one transaction.
         await deleteMany([...saved, ...rejected.map((r) => r.id)]);
+        if (saved.length > 0 && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("aalopp:synced"));
+        }
       }
     } catch {
       // Offline or server unreachable: keep the items for the next attempt.

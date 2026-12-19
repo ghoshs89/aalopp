@@ -16,6 +16,11 @@ Attribution convention used below: "Parent decision" means the parent chose it; 
 
 ---
 
+## 2026-12-18  Decision  Two-way central sync API parity and Android-look web redesign
+What: Added `DailyChallenge` table and `ParentNote.deletedAt` tombstone in Prisma (`prisma/migrations/20261219000000_central_sync_parity`), added Supabase Bearer JWT verification in `src/lib/auth.ts` (`src/proxy.ts` passthrough for `/api/*` Bearer headers), extended `POST /api/sync` (`student`, `dailyChallenge`, `noteUpsert`, `noteDelete`, flexible attempt/session IDs), added `GET /api/sync/state`, ported `daily-challenge.ts`, and updated the web app (`globals.css`, `HomeDashboard.tsx`, `Player.tsx`, `ConfettiOverlay.tsx`, `CategoryProgressChart.tsx`, `/parent`) to match the Android app's eucalyptus-slate palette and feature set.
+Reason: Parent requested central two-way sync across Android and browser plus matching the web look to the Android app ("use the app look").
+Alternatives rejected: One-way manual JSON transfers or direct DB/Data API keys inside the Android APK.
+
 ## 2026-12-17  Decision  Real KeepAlive row read/write and 6-hour GitHub Actions keep-alive
 What: Added a non-sensitive single-row `KeepAlive` table (`prisma/migrations/20261217120000_keep_alive/migration.sql`) with RLS enabled and `SELECT` limited to `id = 1`, updated `/api/health` (`src/app/api/health/route.ts`) to upsert row `1`, count `Student`, verify the Data API actually returns that row (instead of an RLS-blocked empty `[]`), and touch `/auth/v1/health`, and added `.github/workflows/keep-supabase-alive.yml` to run every 6 hours alongside Vercel's daily cron (`vercel.json`).
 Reason: Supabase emailed another 7-day inactivity pause warning on 2026-12-17 while `/api/health` returned `200`, confirming the earlier 2026-10-28 Data API query against RLS-locked `Student` (`[]`) once per day did not count as sufficient user database activity during periods with no web sessions.

@@ -2,18 +2,18 @@ import type { Tally } from "@/lib/engine/insights";
 import { percent } from "@/lib/engine/insights";
 import { ChartTooltip } from "./ChartTooltip";
 
-// Chart roles from the dataviz reference palette, on a light card that sits on the app's dark page.
+// Warm-paper dataviz palette matching the Puzzle Quest Android grown-ups dashboard.
 export const VIZ = {
-  surface: "#fcfcfb",
-  ink: "#0b0b0b",
-  ink2: "#52514e",
-  muted: "#898781",
-  grid: "#e1e0d9",
-  baseline: "#c3c2b7",
-  series: "#2a78d6",
-  seriesLight: "#b7d3f6",
-  good: "#0ca30c",
-  warning: "#fab219",
+  surface: "#f3efe6",
+  ink: "#28302e",
+  ink2: "#555e5b",
+  muted: "#7f8783",
+  grid: "#dfdace",
+  baseline: "#c4bfb2",
+  series: "#4c7aa8",
+  seriesLight: "#c4d6e8",
+  good: "#4f8f63",
+  warning: "#d49b4b",
 } as const;
 
 export function ChartCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {

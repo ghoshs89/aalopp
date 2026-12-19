@@ -10,11 +10,29 @@ export const ResponseSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("order"), order: z.array(z.string().min(1)).min(2).max(6) }),
 ]);
 
+const uuidSchema = z.uuid();
+const syncAttemptIdSchema = z.union([
+  uuidSchema,
+  z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:[a-z0-9_-]+$/i),
+]);
+const syncDailyChallengeIdSchema = z.union([
+  uuidSchema,
+  z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_\d{4}-\d{2}-\d{2}$/),
+]);
+
+export const StudentItemSchema = z.object({
+  kind: z.literal("student"),
+  id: uuidSchema,
+  name: z.string().trim().min(1).max(80),
+  avatar: z.string().min(1).max(16),
+  createdAt: z.iso.datetime(),
+});
+
 export const AttemptItemSchema = z.object({
   kind: z.literal("attempt"),
-  id: z.uuid(),
-  studentId: z.string().min(1),
-  sessionId: z.uuid(),
+  id: syncAttemptIdSchema,
+  studentId: z.string().min(1).max(200),
+  sessionId: uuidSchema,
   sessionStartedAt: z.iso.datetime(),
   questionId: z.string().min(1),
   response: ResponseSchema,
@@ -33,15 +51,54 @@ export const AttemptItemSchema = z.object({
 
 export const SessionEndItemSchema = z.object({
   kind: z.literal("sessionEnd"),
-  id: z.uuid(),
-  studentId: z.string().min(1),
-  sessionId: z.uuid(),
+  id: uuidSchema,
+  studentId: z.string().min(1).max(200),
+  sessionId: uuidSchema,
   sessionStartedAt: z.iso.datetime(),
   endedAt: z.iso.datetime(),
 });
 
-export const SyncItemSchema = z.discriminatedUnion("kind", [AttemptItemSchema, SessionEndItemSchema]);
+export const DailyChallengeItemSchema = z.object({
+  kind: z.literal("dailyChallenge"),
+  id: syncDailyChallengeIdSchema,
+  studentId: z.string().min(1).max(200),
+  localDate: z.iso.date(),
+  questionId: z.string().min(1),
+  strand: z.string().min(1).max(80),
+  difficultyBand: z.int().min(1).max(5),
+  completed: z.boolean(),
+  isCorrect: z.boolean(),
+  bonusPoints: z.int().min(0).max(500),
+  completedAt: z.iso.datetime().nullable(),
+});
+
+export const NoteUpsertItemSchema = z.object({
+  kind: z.literal("noteUpsert"),
+  id: uuidSchema,
+  studentId: z.string().min(1).max(200),
+  body: z.string().trim().min(1).max(2000),
+  authorEmail: z.string().min(1).max(200).optional(),
+  createdAt: z.iso.datetime(),
+});
+
+export const NoteDeleteItemSchema = z.object({
+  kind: z.literal("noteDelete"),
+  id: uuidSchema,
+  deletedAt: z.iso.datetime().optional(),
+});
+
+export const SyncItemSchema = z.discriminatedUnion("kind", [
+  StudentItemSchema,
+  AttemptItemSchema,
+  SessionEndItemSchema,
+  DailyChallengeItemSchema,
+  NoteUpsertItemSchema,
+  NoteDeleteItemSchema,
+]);
 export const SyncRequestSchema = z.object({ items: z.array(SyncItemSchema).min(1).max(100) });
 
 export type SyncItem = z.infer<typeof SyncItemSchema>;
 export type AttemptItem = z.infer<typeof AttemptItemSchema>;
+export type StudentItem = z.infer<typeof StudentItemSchema>;
+export type DailyChallengeItem = z.infer<typeof DailyChallengeItemSchema>;
+export type NoteUpsertItem = z.infer<typeof NoteUpsertItemSchema>;

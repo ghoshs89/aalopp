@@ -26,7 +26,8 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-  if (!user && !isPublic) {
+  const hasBearer = Boolean(request.headers.get("authorization")?.toLowerCase().startsWith("bearer "));
+  if (!user && !isPublic && !(pathname.startsWith("/api/") && hasBearer)) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
