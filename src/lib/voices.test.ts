@@ -23,10 +23,12 @@ describe("pickVoice", () => {
       { name: "Grandma (English (US))", lang: "en-US" },
       { name: "Monica", lang: "es-ES" },
       { name: "Thomas", lang: "fr_FR" },
+      { name: "Google বাংলা", lang: "bn-IN" },
     ];
     expect(pickVoice(voices, "en-US")?.name).toBe("Grandma (English (US))");
     expect(pickVoice(voices, "es-ES")?.name).toBe("Monica");
     expect(pickVoice(voices, "fr-FR")?.name).toBe("Thomas");
+    expect(pickVoice(voices, "bn-IN")?.name).toBe("Google বাংলা");
   });
 
   it("returns null when the device has no voice for the language", () => {

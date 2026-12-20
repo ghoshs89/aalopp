@@ -14,6 +14,8 @@ export type SpeechPart = { text: string; lang?: string };
  */
 export function useSpeech() {
   const voices = useRef<SpeechSynthesisVoice[]>([]);
+  const [voiceList, setVoiceList] = useState<SpeechSynthesisVoice[]>([]);
+  const [voicesLoaded, setVoicesLoaded] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   // False during server rendering and hydration, then the real value, so markup matches on both sides.
   const supported = useSyncExternalStore(noSubscribe, hasSpeech, () => false);
@@ -21,7 +23,10 @@ export function useSpeech() {
   useEffect(() => {
     if (!supported) return;
     const load = () => {
-      voices.current = window.speechSynthesis.getVoices();
+      const loaded = window.speechSynthesis.getVoices();
+      voices.current = loaded;
+      setVoiceList(loaded);
+      if (loaded.length > 0) setVoicesLoaded(true);
     };
     load();
     window.speechSynthesis.addEventListener("voiceschanged", load);
@@ -33,7 +38,7 @@ export function useSpeech() {
 
   /** Speaks one string, or several parts in order, each in its own language. */
   const speak = useCallback(
-    (input: string | SpeechPart[]) => {
+    (input: string | SpeechPart[], options?: { rate?: number }) => {
       const parts = (typeof input === "string" ? [{ text: input }] : input).filter((p) => p.text);
       if (!supported || parts.length === 0) return;
       window.speechSynthesis.cancel();
@@ -43,7 +48,7 @@ export function useSpeech() {
         const voice = pickVoice(voices.current, lang);
         if (voice) utterance.voice = voice;
         utterance.lang = lang;
-        utterance.rate = lang.startsWith("en") ? 0.9 : 0.8;
+        utterance.rate = options?.rate ?? (lang.startsWith("en") ? 0.9 : 0.85);
         if (i === 0) utterance.onstart = () => setSpeaking(true);
         if (i === parts.length - 1) utterance.onend = utterance.onerror = () => setSpeaking(false);
         window.speechSynthesis.speak(utterance);
@@ -52,10 +57,15 @@ export function useSpeech() {
     [supported],
   );
 
+  const hasVoice = useCallback(
+    (lang: string) => pickVoice(voiceList, lang) !== null,
+    [voiceList],
+  );
+
   const stop = useCallback(() => {
     if (supported) window.speechSynthesis.cancel();
     setSpeaking(false);
   }, [supported]);
 
-  return { speak, stop, speaking, supported };
+  return { speak, stop, speaking, supported, hasVoice, voicesLoaded };
 }

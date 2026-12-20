@@ -7,6 +7,7 @@ const FRIENDLY: Record<string, RegExp> = {
   en: /\b(ava|zoe|allison|samantha|evan|nathan|joelle|aria|jenny|guy|libby|sonia|google us english|google uk english female)\b/i,
   es: /\b(monica|paulina|marisol|elvira|dalia|google espa)/i,
   fr: /\b(amelie|am\u00e9lie|thomas|audrey|denise|google fran)/i,
+  bn: /\b(piya|tanishaa|bashkar|google বাংলা|bengali|bangla)/i,
 };
 // macOS novelty voices and synthetic engines that sound robotic.
 const ROBOTIC = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|junior|kathy|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|espeak|compact)\b/i;

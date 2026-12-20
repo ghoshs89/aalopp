@@ -5,6 +5,7 @@ import { requireFamilyUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { computeProgressSummary, selectDailyChallenge, type DailyChallengeRecord } from "@/lib/engine/daily-challenge";
 import { selectSession } from "@/lib/engine/select-session";
+import { FOCUS_IXL_ID, isFocusIxlSkill } from "@/lib/focus-quest";
 import { householdToday } from "@/lib/household-time";
 
 function formatShortDate(localDate: string): string {
@@ -76,7 +77,10 @@ export default async function PlayPage({ params, searchParams }: PageProps<"/pla
   let pureCategory = false;
 
   if (!chosenTheme && typeof category === "string") {
-    if (category.startsWith("domain:")) {
+    if (category === FOCUS_IXL_ID) {
+      onlySkills = new Set(skills.filter((s) => isFocusIxlSkill(s.code)).map((s) => s.code));
+      pureCategory = true;
+    } else if (category.startsWith("domain:")) {
       const domain = category.slice("domain:".length);
       onlySkills = new Set(skills.filter((s) => s.domain === domain).map((s) => s.code));
       pureCategory = true;
@@ -94,6 +98,7 @@ export default async function PlayPage({ params, searchParams }: PageProps<"/pla
     themeSkills: new Set(themes.flatMap((t) => t.skills)),
     onlySkills: onlySkills && onlySkills.size > 0 ? onlySkills : undefined,
     pureCategory,
+    now: new Date(),
   });
 
   return (

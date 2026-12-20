@@ -32,6 +32,8 @@ const MAX_RETRIES = 2;
 const MAX_PER_SKILL = 2;
 /** A question answered right within this many days is not asked again unless the pool runs dry. */
 const REPEAT_COOLDOWN_DAYS = 14;
+/** Questions answered within the last 10 minutes take a strong score penalty when alternatives exist. */
+export const RECENT_QUESTION_COOLDOWN_MS = 10 * 60 * 1000;
 /** Default starting band when a strand has no higher baseline. */
 const STARTING_BAND = 2;
 /**
@@ -62,6 +64,8 @@ export type SessionOptions = {
   onlySkills?: Set<string>;
   /** When true (category/strand/skill practice packs), fill strictly from onlySkills with no off-topic core mix. */
   pureCategory?: boolean;
+  /** Reference time for the 10-minute recent-question cooldown penalty. */
+  now?: Date;
 };
 
 /** How many slots a fill reserves for everyday skills, a skill he has not met, and a themed question. */
@@ -97,7 +101,7 @@ export function selectSession(
   size = SESSION_SIZE,
   options: SessionOptions = {},
 ): SessionPlan {
-  const { themeSkills, onlySkills, pureCategory = false } = options;
+  const { themeSkills, onlySkills, pureCategory = false, now = new Date() } = options;
   const skillByCode = new Map(skills.map((s) => [s.code, s]));
   const questionsById = new Map(questions.map((q) => [q.id, q]));
   const states = computeSkillStates(skills, questionsById, attempts, today);
@@ -163,11 +167,23 @@ export function selectSession(
       score = 10;
     }
 
-    const isStretch = band === working + 1;
+    const primaryStrand = skillByCode.get(question.skills[0])?.strand ?? skill.strand;
+    const primaryWorking = workingBands[primaryStrand] ?? startingBandFor(primaryStrand);
+    const isStretch = band === primaryWorking + 1;
     if (band === targetBand) score += 10;
     else if (band === targetBand - 1) score += 5;
     else if (band < targetBand - 1) score -= 15;
     else if (band > working + 1) score -= 30;
+
+    // Gentle steering for ordinary sessions: favor untouched non-Humanities skills in the new-skill slot
+    // and nudge Measurement & Data slightly ahead when learning or due for review.
+    if (!onlySkills && state.status === "new" && skill.strand !== "HUMANITIES") score += 10;
+    if (!onlySkills && skill.strand === "MEASUREMENT_DATA" && (state.status === "learning" || state.status === "review-due")) score += 6;
+
+    // Avoid immediate back-to-back repeats within 10 minutes whenever other questions exist in the pool.
+    const elapsedMs = last ? now.getTime() - last.answeredAt.getTime() : Infinity;
+    if (elapsedMs >= 0 && elapsedMs < RECENT_QUESTION_COOLDOWN_MS) score -= 60;
+
     score += jitterFor(skill.code) + random() * 0.5;
 
     const answeredToday = last?.localDate === today;

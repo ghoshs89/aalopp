@@ -16,6 +16,11 @@ Attribution convention used below: "Parent decision" means the parent chose it; 
 
 ---
 
+## 2026-12-20  Milestone  Bengali skills, pool expansions, Race Track Focus Quest, steering, and slow replay
+What: Added `LANG-BN-WORDS` and `LANG-BN-PHRASES` (Bengali script + English transliteration display with pure-script `bn-IN` TTS and no `voiceAnswer`), expanded `LANG-FR-PHRASES`/`LANG-ES-PHRASES` (to 11 each keeping original IDs), expanded `CS-CONDITIONAL`, `CS-SHORTEST-PATH`, `LOGIC-COUNT-WAYS`, and added Race-Track Measurement & Data / IXL gap questions (68 skills, 974 reviewed questions total). Added the featured **Race Track Focus Quest** pack (`category=focus:ixl`), gentle selector steering (+10 untouched non-Humanities `new`, +6 `MEASUREMENT_DATA` learning/review-due), 10-minute recent-question cooldown penalty, and aligned `isStretch` to `q.skills[0]`'s strand. Added **Slow (`0.65x`)** replay next to **Hear it**, `0.85x` gentle default rate for foreign listening clips, and a subtle missing-voice notice when the browser lacks the target voice pack.
+Reason: Assistant recommendation, parent approved (`curriculum_and_ux_plan.md`).
+Verified by: `npm test` (26 files, 155 tests passed), `npm run content:check` (68 skills, 974 reviewed questions), `npm run typecheck`, `npm run lint`, clean `npm run build`.
+
 ## 2026-12-18  Decision  Two-way central sync API parity and Android-look web redesign
 What: Added `DailyChallenge` table and `ParentNote.deletedAt` tombstone in Prisma (`prisma/migrations/20261219000000_central_sync_parity`), added Supabase Bearer JWT verification in `src/lib/auth.ts` (`src/proxy.ts` passthrough for `/api/*` Bearer headers), extended `POST /api/sync` (`student`, `dailyChallenge`, `noteUpsert`, `noteDelete`, flexible attempt/session IDs), added `GET /api/sync/state`, ported `daily-challenge.ts`, and updated the web app (`globals.css`, `HomeDashboard.tsx`, `Player.tsx`, `ConfettiOverlay.tsx`, `CategoryProgressChart.tsx`, `/parent`) to match the Android app's eucalyptus-slate palette and feature set.
 Reason: Parent requested central two-way sync across Android and browser plus matching the web look to the Android app ("use the app look").

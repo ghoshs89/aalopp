@@ -61,6 +61,18 @@ describe("questionSpeechParts", () => {
     expect(parts.slice(1).map((p) => p.text)).toContain("trois");
   });
 
+  it("strips English transliteration from Bengali choices before bn-IN TTS", async () => {
+    const { questionSpeechParts } = await import("./speech");
+    const q = questionsById.get("lang-bn-say-book")!;
+    const parts = questionSpeechParts(q);
+    expect(parts.slice(1).every((p) => p.lang === "bn-IN")).toBe(true);
+    for (const part of parts.slice(1)) {
+      expect(part.text).not.toContain("(");
+      expect(part.text).not.toContain(")");
+      expect(part.text).not.toMatch(/[A-Za-z]/);
+    }
+  });
+
   it("never reads a reading passage aloud", async () => {
     const { questionSpeechParts } = await import("./speech");
     const q = questionsById.get("read-soccer-when")!;

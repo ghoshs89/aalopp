@@ -12,10 +12,14 @@ export function speakable(text: string): string {
 export function questionSpeechParts(question: Question): { text: string; lang?: string }[] {
   const parts: { text: string; lang?: string }[] = [{ text: questionSpeech(question) }];
   if (question.listen) parts.push({ text: question.listen.text, lang: question.listen.lang });
-  // Choices written in Spanish or French are read in that language's voice, one at a time.
+  // Choices written in Spanish, French, or Bengali are read in that language's voice, one at a time.
+  // For Bengali ("নমস্কার (Nomoshkar)"), drop the parenthesized English transliteration so bn-IN TTS reads naturally.
   if (question.language !== "en" && question.answer.type === "choice") {
-    const lang = { es: "es-ES", fr: "fr-FR" }[question.language];
-    for (const choice of question.answer.choices) parts.push({ text: speakable(choice), lang });
+    const lang = { es: "es-ES", fr: "fr-FR", bn: "bn-IN" }[question.language];
+    for (const choice of question.answer.choices) {
+      const cleaned = question.language === "bn" ? choice.replace(/\s*\([^)]*\)\s*/g, " ") : choice;
+      parts.push({ text: speakable(cleaned), lang });
+    }
   }
   return parts;
 }

@@ -6,6 +6,7 @@ import { requireFamilyUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { computeProgressSummary, selectDailyChallenge, type DailyChallengeRecord } from "@/lib/engine/daily-challenge";
 import { THEMED_CORE_ITEMS } from "@/lib/engine/select-session";
+import { FOCUS_IXL_ID, isFocusIxlSkill } from "@/lib/focus-quest";
 import { householdToday } from "@/lib/household-time";
 import { STRAND_LABEL } from "@/lib/labels";
 
@@ -61,9 +62,20 @@ export async function loadHomeProps(requestedStudentId?: string) {
   const dailyPlan = selectDailyChallenge(student.id, reviewed, skills, attempts, dailies, today);
 
   const mathSkills = new Set(skills.filter((s) => s.domain === "MATHEMATICS").map((s) => s.code));
+  const focusIxlSkills = new Set(skills.filter((s) => isFocusIxlSkill(s.code)).map((s) => s.code));
   const logicSkills = skills.filter((s) => s.domain === "LOGIC_CS");
   const langSkills = skills.filter((s) => s.domain === "LANGUAGES");
   const worldSkills = new Set(skills.filter((s) => s.domain === "HUMANITIES").map((s) => s.code));
+
+  const focusIxlPack: HomePackItem = {
+    id: "focus_ixl",
+    title: "Race Track Focus Quest",
+    emoji: "🏁",
+    subtitle: "Measurement, clocks, bar graphs, rounding, quads & evidence",
+    footer: "Featured growth quest",
+    puzzleCount: countFor(focusIxlSkills),
+    href: `/play/${student.id}?category=${FOCUS_IXL_ID}`,
+  };
 
   const themePack = (t: (typeof themes)[number]): HomePackItem => ({
     id: `theme_${t.id}`,
@@ -87,6 +99,7 @@ export async function loadHomeProps(requestedStudentId?: string) {
         isHero: true,
         href: `/play/${student.id}`,
       },
+      focusIxlPack,
       ...playableThemes.map(themePack),
       {
         id: "domain_math",
@@ -101,7 +114,7 @@ export async function loadHomeProps(requestedStudentId?: string) {
         id: "domain_language",
         title: "Reading and Languages",
         emoji: "📖",
-        subtitle: "Reading comprehension, Spanish and French vocabulary",
+        subtitle: "Reading comprehension, Spanish, French and Bengali vocabulary",
         footer: "Focused language practice",
         puzzleCount: countFor(new Set(langSkills.map((s) => s.code))),
         href: `/play/${student.id}?category=domain:LANGUAGES`,
@@ -118,6 +131,7 @@ export async function loadHomeProps(requestedStudentId?: string) {
         isHero: true,
         href: `/play/${student.id}?category=domain:MATHEMATICS`,
       },
+      focusIxlPack,
       ...(
         [
           ["OPERATIONS_ALGEBRA", "➕", "Operations & Algebraic Thinking"],
@@ -165,7 +179,7 @@ export async function loadHomeProps(requestedStudentId?: string) {
         id: "hero_language",
         title: "All Reading & Language puzzles",
         emoji: "📖",
-        subtitle: "Stories, inference, Spanish and French words",
+        subtitle: "Stories, inference, Spanish, French and Bengali words",
         footer: null,
         puzzleCount: countFor(new Set(langSkills.map((s) => s.code))),
         isHero: true,
@@ -174,7 +188,7 @@ export async function loadHomeProps(requestedStudentId?: string) {
       ...langSkills.map((sk) => ({
         id: `skill_${sk.code.toLowerCase()}`,
         title: sk.name,
-        emoji: sk.code.includes("ES") ? "🇪🇸" : sk.code.includes("FR") ? "🇫🇷" : "📚",
+        emoji: sk.code.includes("ES") ? "🇪🇸" : sk.code.includes("FR") ? "🇫🇷" : sk.code.includes("BN") ? "🇮🇳" : "📚",
         subtitle: STRAND_LABEL[sk.strand] ?? sk.strand,
         footer: null,
         puzzleCount: countFor(new Set([sk.code])),

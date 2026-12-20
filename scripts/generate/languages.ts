@@ -3,34 +3,46 @@ import { assert, choices, question, type Draft } from "./helpers";
 
 const FILE = "languages.ts";
 
-type Lang = "es" | "fr";
-const VOICE = { es: "es-ES", fr: "fr-FR" } as const;
-const NAME = { es: "Spanish", fr: "French" } as const;
+type Lang = "es" | "fr" | "bn";
+const VOICE = { es: "es-ES", fr: "fr-FR", bn: "bn-IN" } as const;
+const NAME = { es: "Spanish", fr: "French", bn: "Bengali" } as const;
+
+// Strip parenthesized transliteration when passing Bengali text to bn-IN TTS ("নমস্কার (Nomoshkar)" -> "নমস্কার").
+const spokenText = (text: string) => text.replace(/\s*\([^)]*\)\s*/g, " ").trim();
 
 // Everyday nouns with their article, chosen to avoid words that differ by region (for example car is "coche" or "carro").
-const WORDS: { en: string; emoji: string; es: string; fr: string }[] = [
-  { en: "Dog", emoji: "🐶", es: "el perro", fr: "le chien" },
-  { en: "Cat", emoji: "🐱", es: "el gato", fr: "le chat" },
-  { en: "Apple", emoji: "🍎", es: "la manzana", fr: "la pomme" },
-  { en: "House", emoji: "🏠", es: "la casa", fr: "la maison" },
-  { en: "Sun", emoji: "☀️", es: "el sol", fr: "le soleil" },
-  { en: "Book", emoji: "📖", es: "el libro", fr: "le livre" },
-  { en: "Bird", emoji: "🐦", es: "el pájaro", fr: "l'oiseau" },
+const WORDS: { en: string; emoji: string; es: string; fr: string; bn: string }[] = [
+  { en: "Dog", emoji: "🐶", es: "el perro", fr: "le chien", bn: "কুকুর (Kukur)" },
+  { en: "Cat", emoji: "🐱", es: "el gato", fr: "le chat", bn: "বিড়াল (Biral)" },
+  { en: "Apple", emoji: "🍎", es: "la manzana", fr: "la pomme", bn: "আপেল (Apel)" },
+  { en: "House", emoji: "🏠", es: "la casa", fr: "la maison", bn: "বাড়ি (Bari)" },
+  { en: "Sun", emoji: "☀️", es: "el sol", fr: "le soleil", bn: "সূর্য (Shurjo)" },
+  { en: "Book", emoji: "📖", es: "el libro", fr: "le livre", bn: "বই (Boi)" },
+  { en: "Bird", emoji: "🐦", es: "el pájaro", fr: "l'oiseau", bn: "পাখি (Pakhi)" },
 ];
-const COLORS: { en: string; emoji: string; es: string; fr: string }[] = [
-  { en: "Red", emoji: "🔴", es: "rojo", fr: "rouge" },
-  { en: "Blue", emoji: "🔵", es: "azul", fr: "bleu" },
-  { en: "Green", emoji: "🟢", es: "verde", fr: "vert" },
-  { en: "Yellow", emoji: "🟡", es: "amarillo", fr: "jaune" },
+const COLORS: { en: string; emoji: string; es: string; fr: string; bn: string }[] = [
+  { en: "Red", emoji: "🔴", es: "rojo", fr: "rouge", bn: "লাল (Laal)" },
+  { en: "Blue", emoji: "🔵", es: "azul", fr: "bleu", bn: "নীল (Neel)" },
+  { en: "Green", emoji: "🟢", es: "verde", fr: "vert", bn: "সবুজ (Shobuj)" },
+  { en: "Yellow", emoji: "🟡", es: "amarillo", fr: "jaune", bn: "হলুদ (Holud)" },
 ];
-const NUMBERS = { es: ["uno", "dos", "tres", "cuatro", "cinco"], fr: ["un", "deux", "trois", "quatre", "cinq"] };
+const NUMBERS: Record<Lang, string[]> = {
+  es: ["uno", "dos", "tres", "cuatro", "cinco"],
+  fr: ["un", "deux", "trois", "quatre", "cinq"],
+  bn: ["এক (Ek)", "দুই (Dui)", "তিন (Tin)", "চার (Char)", "পাঁচ (Panch)"],
+};
 // Meanings are chosen so no two choices overlap (bonjour means both hello and good day, so good morning is never offered beside it).
-const PHRASES: { en: string; es: string; fr: string }[] = [
-  { en: "Hello", es: "hola", fr: "bonjour" },
-  { en: "Goodbye", es: "adiós", fr: "au revoir" },
-  { en: "Thank you", es: "gracias", fr: "merci" },
-  { en: "Please", es: "por favor", fr: "s'il vous plaît" },
-  { en: "Good night", es: "buenas noches", fr: "bonne nuit" },
+const PHRASES: { en: string; es: string; fr: string; bn: string }[] = [
+  { en: "Hello", es: "hola", fr: "bonjour", bn: "নমস্কার (Nomoshkar)" },
+  { en: "Goodbye", es: "adiós", fr: "au revoir", bn: "বিদায় (Biday)" },
+  { en: "Thank you", es: "gracias", fr: "merci", bn: "ধন্যবাদ (Dhonnobad)" },
+  { en: "Please", es: "por favor", fr: "s'il vous plaît", bn: "দয়া করে (Doya kore)" },
+  { en: "Good night", es: "buenas noches", fr: "bonne nuit", bn: "শুভ রাত্রি (Shubho ratri)" },
+  { en: "Yes", es: "sí", fr: "oui", bn: "হ্যাঁ (Hya)" },
+  { en: "No", es: "no", fr: "non", bn: "না (Na)" },
+  { en: "Sorry", es: "lo siento", fr: "pardon", bn: "দুঃখিত (Dukkhito)" },
+  { en: "You're welcome", es: "de nada", fr: "de rien", bn: "স্বাগতম (Swagotom)" },
+  { en: "Well done", es: "muy bien", fr: "bravo", bn: "সাবাশ (Shabash)" },
 ];
 
 const others = <T,>(list: T[], item: T, count: number, offset: number) => {
@@ -43,7 +55,7 @@ function hearAndPick(lang: Lang): Draft[] {
     id: `lang-${lang}-hear-${w.en.toLowerCase()}`,
     skills: [`LANG-${lang.toUpperCase()}-WORDS`],
     prompt: `Listen to the ${NAME[lang]} word. Which picture does it name?`,
-    listen: { text: w[lang], lang: VOICE[lang] },
+    listen: { text: spokenText(w[lang]), lang: VOICE[lang] },
     answer: choices(`lang-${lang}-hear-${w.en}`, `${w.emoji} ${w.en}`, others(WORDS, w, 3, i).map((o) => `${o.emoji} ${o.en}`)),
     explanation: `"${w[lang]}" is ${NAME[lang]} for ${w.en.toLowerCase()}.`,
     band: 1,
@@ -52,15 +64,17 @@ function hearAndPick(lang: Lang): Draft[] {
 
 function sayTheWord(lang: Lang): Draft[] {
   const picks = [WORDS[5], WORDS[6], COLORS[1], COLORS[3]];
+  const canSpeak = lang !== "bn";
   return picks.map((w, i) => {
     const pool = WORDS.includes(w) ? WORDS : COLORS;
     const isColor = pool === COLORS;
+    const suffix = canSpeak ? " If you see the 🎤 button, you can say it instead." : "";
     return {
       id: `lang-${lang}-say-${w.en.toLowerCase()}`,
       skills: [`LANG-${lang.toUpperCase()}-WORDS`],
-      prompt: `${isColor ? "What is this color" : "What is this"} in ${NAME[lang]}? Tap your answer. If you see the 🎤 button, you can say it instead.`,
+      prompt: `${isColor ? "What is this color" : "What is this"} in ${NAME[lang]}? Tap your answer.${suffix}`,
       visual: { kind: "emoji", lines: [w.emoji] },
-      voiceAnswer: true,
+      ...(canSpeak ? { voiceAnswer: true } : {}),
       language: lang,
       answer: choices(`lang-${lang}-say-${w.en}`, w[lang], others(pool, w, 3, i).map((o) => o[lang])),
       explanation: `${w.en} in ${NAME[lang]} is "${w[lang]}".`,
@@ -70,12 +84,14 @@ function sayTheWord(lang: Lang): Draft[] {
 }
 
 function countInLanguage(lang: Lang): Draft[] {
+  const canSpeak = lang !== "bn";
+  const suffix = canSpeak ? " If you see the 🎤 button, you can say it instead." : "";
   return ([3, 4] as const).map((n, i) => ({
     id: `lang-${lang}-count-${n}`,
     skills: [`LANG-${lang.toUpperCase()}-WORDS`, "MATH-NBT-COUNTING"],
-    prompt: `How many soccer balls are there? Answer in ${NAME[lang]}. If you see the 🎤 button, you can say it instead.`,
+    prompt: `How many soccer balls are there? Answer in ${NAME[lang]}.${suffix}`,
     visual: { kind: "emoji", lines: ["⚽".repeat(n)] },
-    voiceAnswer: true,
+    ...(canSpeak ? { voiceAnswer: true } : {}),
     language: lang,
     answer: choices(`lang-${lang}-count-${n}`, NUMBERS[lang][n - 1], others(NUMBERS[lang], NUMBERS[lang][n - 1], 3, i + 1)),
     explanation: `There are ${n} balls. ${n} in ${NAME[lang]} is "${NUMBERS[lang][n - 1]}". Counting: ${NUMBERS[lang].slice(0, n).join(", ")}.`,
@@ -84,25 +100,45 @@ function countInLanguage(lang: Lang): Draft[] {
 }
 
 function phrases(lang: Lang): Draft[] {
-  const drafts: Draft[] = PHRASES.slice(0, 4).map((p, i) => ({
-    id: `lang-${lang}-phrase-${p.en.toLowerCase().replace(/\s+/g, "-")}`,
-    skills: [`LANG-${lang.toUpperCase()}-PHRASES`],
-    prompt: `Listen to the ${NAME[lang]}. What does it mean?`,
-    listen: { text: PHRASES[i][lang], lang: VOICE[lang] },
-    answer: choices(`lang-${lang}-phrase-${p.en}`, p.en, others(PHRASES, p, 3, i).map((o) => o.en)),
-    explanation: `"${p[lang]}" means "${p.en.toLowerCase()}".`,
-    band: 2,
-  }));
+  const canSpeak = lang !== "bn";
+  const suffix = canSpeak ? " If you see the 🎤 button, you can say it instead." : "";
+  // Keep original 4 phrase IDs (0..3) stable for existing history, and add 5 more non-overlapping expressions (5..9).
+  const listenIndices = [0, 1, 2, 3, 5, 6, 7, 8, 9];
+  const drafts: Draft[] = listenIndices.map((idx, pos) => {
+    const p = PHRASES[idx];
+    const slug = p.en.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return {
+      id: `lang-${lang}-phrase-${slug}`,
+      skills: [`LANG-${lang.toUpperCase()}-PHRASES`],
+      prompt: `Listen to the ${NAME[lang]}. What does it mean?`,
+      listen: { text: spokenText(p[lang]), lang: VOICE[lang] },
+      answer: choices(`lang-${lang}-phrase-${p.en}`, p.en, others(PHRASES.slice(0, idx < 5 ? 5 : PHRASES.length), p, 3, pos).map((o) => o.en)),
+      explanation: `"${p[lang]}" means "${p.en.toLowerCase()}".`,
+      band: 2,
+    };
+  });
   const thanks = PHRASES[2];
   drafts.push({
     id: `lang-${lang}-phrase-when-given-a-gift`,
     skills: [`LANG-${lang.toUpperCase()}-PHRASES`],
-    prompt: `A friend gives you a present. What do you say in ${NAME[lang]}? Tap your answer. If you see the 🎤 button, you can say it instead.`,
+    prompt: `A friend gives you a present. What do you say in ${NAME[lang]}? Tap your answer.${suffix}`,
     visual: { kind: "emoji", lines: ["🎁"] },
-    voiceAnswer: true,
+    ...(canSpeak ? { voiceAnswer: true } : {}),
     language: lang,
-    answer: choices(`lang-${lang}-gift`, thanks[lang], others(PHRASES, thanks, 3, 0).map((o) => o[lang])),
+    answer: choices(`lang-${lang}-gift`, thanks[lang], others(PHRASES.slice(0, 5), thanks, 3, 0).map((o) => o[lang])),
     explanation: `When someone gives you something, you say thank you. In ${NAME[lang]} that is "${thanks[lang]}".`,
+    band: 2,
+  });
+  const sorry = PHRASES[7];
+  drafts.push({
+    id: `lang-${lang}-phrase-when-bump`,
+    skills: [`LANG-${lang.toUpperCase()}-PHRASES`],
+    prompt: `You accidentally bump into a friend. What do you say in ${NAME[lang]}? Tap your answer.${suffix}`,
+    visual: { kind: "emoji", lines: ["🤝"] },
+    ...(canSpeak ? { voiceAnswer: true } : {}),
+    language: lang,
+    answer: choices(`lang-${lang}-bump`, sorry[lang], others(PHRASES, sorry, 3, 2).map((o) => o[lang])),
+    explanation: `When you bump into someone by mistake, you say sorry. In ${NAME[lang]} that is "${sorry[lang]}".`,
     band: 2,
   });
   return drafts;
@@ -138,4 +174,4 @@ function reading(): Draft[] {
 }
 
 export const languageQuestions = (): Question[] =>
-  [...reading(), ...(["es", "fr"] as const).flatMap((lang) => [...hearAndPick(lang), ...sayTheWord(lang), ...countInLanguage(lang), ...phrases(lang)])].map((d) => question(FILE, d));
+  [...reading(), ...(["es", "fr", "bn"] as const).flatMap((lang) => [...hearAndPick(lang), ...sayTheWord(lang), ...countInLanguage(lang), ...phrases(lang)])].map((d) => question(FILE, d));

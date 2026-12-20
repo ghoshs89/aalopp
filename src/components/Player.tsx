@@ -67,11 +67,11 @@ export function Player({
   initialStreak = 0,
 }: Props) {
   const seenIds = useMemo(() => new Set(seen), [seen]);
-  const { speak, stop, supported: canSpeak } = useSpeech();
+  const { speak, stop, supported: canSpeak, hasVoice, voicesLoaded } = useSpeech();
   const [voiceOn, setVoiceOn] = useVoicePreference();
   // Automatic reading follows the on/off switch. Buttons the child taps on purpose (🔊, Hear it) always speak.
-  const autoSpeak: typeof speak = (input) => {
-    if (voiceOn) speak(input);
+  const autoSpeak: typeof speak = (input, options) => {
+    if (voiceOn) speak(input, options);
   };
   const toggleVoice = () => {
     const next = !voiceOn;
@@ -504,15 +504,33 @@ export function Player({
         </div>
         {question.listen &&
           (canSpeak ? (
-            <button
-              onClick={() => {
-                timing.current.listens += 1;
-                speak([{ text: question.listen!.text, lang: question.listen!.lang }]);
-              }}
-              className="mt-3 rounded-2xl bg-ink px-4 py-2 text-lg font-bold text-cream active:translate-y-0.5"
-            >
-              🔊 Hear it
-            </button>
+            <div className="mt-3 flex flex-col items-start gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => {
+                    timing.current.listens += 1;
+                    speak([{ text: question.listen!.text, lang: question.listen!.lang }], { rate: 0.85 });
+                  }}
+                  className="rounded-2xl bg-ink px-4 py-2 text-lg font-bold text-cream active:translate-y-0.5"
+                >
+                  🔊 Hear it
+                </button>
+                <button
+                  onClick={() => {
+                    timing.current.listens += 1;
+                    speak([{ text: question.listen!.text, lang: question.listen!.lang }], { rate: 0.65 });
+                  }}
+                  className="rounded-2xl border-2 border-ink/20 bg-white px-4 py-2 text-lg font-bold text-ink active:translate-y-0.5"
+                >
+                  🐢 Slow
+                </button>
+              </div>
+              {voicesLoaded && !hasVoice(question.listen.lang) && (
+                <p className="text-sm font-semibold text-ink/70" role="status">
+                  No {question.listen.lang} voice pack is installed on this browser, so audio may sound accented or silent.
+                </p>
+              )}
+            </div>
           ) : (
             <p className="mt-3 inline-block rounded-2xl border-2 border-ink/15 bg-white px-4 py-2 text-lg font-bold text-ink">
               Word to read: &quot;{question.listen.text}&quot;
@@ -557,7 +575,7 @@ export function Player({
         {question.voiceAnswer && answer.type === "choice" && speechInput.supported && phase === "answering" && (
           <button
             onClick={() => {
-              const lang = { en: "en-US", es: "es-ES", fr: "fr-FR" }[question.language];
+              const lang = { en: "en-US", es: "es-ES", fr: "fr-FR", bn: "bn-IN" }[question.language];
               setHeard(null);
               speechInput.listen(lang, (alternatives) => {
                 const match = matchSpokenChoice(alternatives, answer.choices);

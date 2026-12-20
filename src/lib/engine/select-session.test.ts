@@ -237,4 +237,38 @@ describe("computeWorkingBands", () => {
     expect(humanitiesPicks).toBeLessThanOrEqual(400);
     expect(oaPicks).toBeGreaterThan(0);
   });
+
+  it("penalizes questions answered in the last 10 minutes when alternatives exist", () => {
+    const pool = reviewed.filter((q) => q.skills.includes("MATH-MD-BAR-GRAPH")).slice(0, 8);
+    expect(pool.length).toBeGreaterThanOrEqual(8);
+    const now = new Date("2026-09-13T12:10:00Z");
+    const justAnswered: AttemptRecord = {
+      questionId: pool[0].id,
+      isCorrect: false,
+      localDate: "2026-09-13",
+      answeredAt: new Date("2026-09-13T12:05:00Z"),
+    };
+    const allBlocked = pool.map((q) =>
+      q.id === pool[0].id
+        ? justAnswered
+        : { questionId: q.id, isCorrect: true, localDate: "2026-09-13", answeredAt: new Date("2026-09-13T10:00:00Z") },
+    );
+    const plan = selectSession(pool, skills, allBlocked, "2026-09-13", seeded(7), 4, { now, pureCategory: true, onlySkills: new Set(["MATH-MD-BAR-GRAPH"]) });
+    expect(plan.picks).toHaveLength(4);
+    expect(plan.picks.map((p) => p.questionId)).not.toContain(pool[0].id);
+  });
+
+  it("supports the Race Track Focus Quest skill set strictly when pureCategory is true", async () => {
+    const { isFocusIxlSkill } = await import("../focus-quest");
+    const focusSkills = new Set(skills.filter((s) => isFocusIxlSkill(s.code)).map((s) => s.code));
+    expect(focusSkills.has("MATH-MD-BAR-GRAPH")).toBe(true);
+    expect(focusSkills.has("MATH-GEO-QUADRILATERALS")).toBe(true);
+    expect(focusSkills.has("MATH-NBT-ROUNDING")).toBe(true);
+    expect(focusSkills.has("LANG-EN-OPINION-EVIDENCE")).toBe(true);
+    const plan = selectSession(reviewed, skills, [], "2026-09-13", seeded(12), SESSION_SIZE, { onlySkills: focusSkills, pureCategory: true });
+    expect(plan.picks).toHaveLength(SESSION_SIZE);
+    for (const p of plan.picks) {
+      expect(questionsById.get(p.questionId)!.skills.some((c) => focusSkills.has(c))).toBe(true);
+    }
+  });
 });

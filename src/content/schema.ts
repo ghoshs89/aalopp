@@ -271,7 +271,7 @@ export const QuestionSchema = z
       ref: z.string().min(1).optional(),
     }),
     skills: z.array(skillCode).min(1),
-    language: z.enum(["en", "es", "fr"]).default("en"),
+    language: z.enum(["en", "es", "fr", "bn"]).default("en"),
     prompt: z.string().min(1),
     // Read-aloud text when the prompt leans on emoji or symbols that TTS would mangle.
     speech: z.string().min(1).optional(),
@@ -291,7 +291,7 @@ export const QuestionSchema = z
      */
     didYouKnow: z.string().min(1).optional(),
     /** A word or phrase to hear in another language, played with that language's voice. */
-    listen: z.object({ text: z.string().min(1), lang: z.enum(["en-US", "es-ES", "fr-FR"]) }).optional(),
+    listen: z.object({ text: z.string().min(1), lang: z.enum(["en-US", "es-ES", "fr-FR", "bn-IN"]) }).optional(),
     /** Offer a microphone so the child can say a choice instead of tapping it (choice answers only). */
     voiceAnswer: z.boolean().optional(),
     /** Optional 1-tap clue shown while answering so the child can work through a hard puzzle without giving up. */
